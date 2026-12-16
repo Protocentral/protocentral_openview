@@ -73,8 +73,13 @@ Download the zip for your OS from the [Releases](https://github.com/Protocentral
 page, extract it, and run the app. Verify the download against `SHA256SUMS.txt`
 if you like.
 
-The macOS build is signed with Developer ID and notarized by Apple, so it can be
-opened normally after extraction.
+The macOS build is not notarized by Apple yet, so macOS blocks the first launch.
+Try to open it once, then go to **System Settings → Privacy & Security** and click
+**Open Anyway**. Or clear the quarantine flag in Terminal:
+
+```sh
+xattr -dr com.apple.quarantine OpenView.app
+```
 
 ### Mobile
 
