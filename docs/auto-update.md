@@ -97,9 +97,9 @@ The standard answer for desktop Flutter is
 (macOS) and **WinSparkle** (Windows) and consumes an `appcast.xml` published
 alongside the release. Some prerequisites are still missing:
 
-1. **macOS signing and notarization need a certificate.** Until `AC_CERTIFICATE`
-   holds a Developer ID Application certificate, releases are ad-hoc signed and
-   not notarized. With one, the release workflow signs
+1. **macOS signing and notarization are in place** for releases after 3.5.1. The
+   certificate expires on 2028-01-15; without a valid one, releases fall back to
+   ad-hoc signing and are not notarized. The release workflow signs
    with Developer ID, submits the app to Apple's notary service, and staples the
    ticket before packaging. Sparkle's remaining prerequisite is a signed
    installer/update feed; this step alone does not add auto-updates.
