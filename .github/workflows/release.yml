@@ -8,7 +8,7 @@
 #   OpenView-linux-x64.zip
 #   OpenView-linux-arm64.zip
 #   OpenView-windows-x64.zip
-#   OpenView-macos-universal.zip   (Intel + Apple Silicon; Developer ID signed and notarized)
+#   OpenView-macos-universal.zip   (Intel + Apple Silicon; notarized if a Developer ID certificate is set)
 #   SHA256SUMS.txt
 #
 # Desktop only. Mobile ships through the App Store and Google Play, and the
@@ -223,6 +223,11 @@ jobs:
   # overrides signing settings on the xcodebuild command line. The signed app is
   # submitted to Apple's notary service, stapled, then packaged for release.
   #
+  # If AC_CERTIFICATE holds no Developer ID Application identity, the job warns
+  # and ad-hoc signs without notarizing, so a missing certificate can't block the
+  # other platforms. Gatekeeper then blocks the first launch (see the README).
+  # Every other signing or notarization error still fails the release.
+  #
   # Built as a universal binary (x86_64 + arm64) so a single download runs on
   # both Intel and Apple Silicon Macs. The deployment target is 12.0, so Intel
   # support reaches back to Monterey.
@@ -246,6 +251,7 @@ jobs:
         run: brew install automake libtool
 
       - name: Import Developer ID certificate
+        id: signing
         env:
           AC_CERTIFICATE: ${{ secrets.AC_CERTIFICATE }}
           AC_CERTIFICATE_PASSWORD: ${{ secrets.AC_CERTIFICATE_PASSWORD }}
@@ -280,10 +286,12 @@ jobs:
           security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
           rm "$certificate"
 
-          if ! security find-identity -v -p codesigning "$keychain" \
+          if security find-identity -v -p codesigning "$keychain" \
             | grep 'Developer ID Application:' >/dev/null; then
-            echo "::error::AC_CERTIFICATE must contain a Developer ID Application certificate."
-            exit 1
+            echo "notarize=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::AC_CERTIFICATE has no Developer ID Application certificate. The macOS build will be ad-hoc signed and NOT notarized."
+            echo "notarize=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Flutter config & deps
@@ -299,6 +307,17 @@ jobs:
           flutter build macos --release --config-only \
             --dart-define=OV_CHANNEL=github
 
+          if [ "$NOTARIZE" = true ]; then
+            signing=(
+              CODE_SIGN_IDENTITY="Developer ID Application"
+              DEVELOPMENT_TEAM="$APPLE_TEAM_ID"
+              ENABLE_HARDENED_RUNTIME=YES
+              OTHER_CODE_SIGN_FLAGS=--timestamp
+            )
+          else
+            signing=(CODE_SIGN_IDENTITY=-)
+          fi
+
           # ARCHS + ONLY_ACTIVE_ARCH=NO force a universal (Intel + Apple Silicon)
           # binary; the pods (libserialport) build both slices from source.
           xcodebuild \
@@ -309,16 +328,15 @@ jobs:
             ARCHS="x86_64 arm64" \
             ONLY_ACTIVE_ARCH=NO \
             CODE_SIGN_STYLE=Manual \
-            CODE_SIGN_IDENTITY="Developer ID Application" \
-            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-            ENABLE_HARDENED_RUNTIME=YES \
-            OTHER_CODE_SIGN_FLAGS=--timestamp \
+            "${signing[@]}" \
             PROVISIONING_PROFILE_SPECIFIER= \
             build
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          NOTARIZE: ${{ steps.signing.outputs.notarize }}
 
       - name: Notarize macOS app
+        if: steps.signing.outputs.notarize == 'true'
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
