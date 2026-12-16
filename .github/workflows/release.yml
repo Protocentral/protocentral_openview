@@ -335,6 +335,14 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           NOTARIZE: ${{ steps.signing.outputs.notarize }}
 
+      - name: Sign for notarization
+        if: steps.signing.outputs.notarize == 'true'
+        run: |
+          .github/scripts/sign-macos-app.sh \
+            "$RUNNER_TEMP/dd/Build/Products/Release/OpenView.app" \
+            macos/Runner/Release.entitlements \
+            "Developer ID Application"
+
       - name: Notarize macOS app
         if: steps.signing.outputs.notarize == 'true'
         env:
@@ -345,11 +353,20 @@ jobs:
           app="$RUNNER_TEMP/dd/Build/Products/Release/OpenView.app"
           submission="$RUNNER_TEMP/OpenView-notarization.zip"
           ditto -c -k --sequesterRsrc --keepParent "$app" "$submission"
-          xcrun notarytool submit "$submission" \
-            --apple-id "$APPLE_ID" \
-            --password "$APPLE_APP_SPECIFIC_PASSWORD" \
-            --team-id "$APPLE_TEAM_ID" \
-            --wait
+          credentials=(
+            --apple-id "$APPLE_ID"
+            --password "$APPLE_APP_SPECIFIC_PASSWORD"
+            --team-id "$APPLE_TEAM_ID"
+          )
+          result="$RUNNER_TEMP/notarization.json"
+          xcrun notarytool submit "$submission" "${credentials[@]}" \
+            --wait --output-format json | tee "$result"
+          # A rejected app is reported in the status, with the reasons in a log.
+          if [ "$(jq -r .status "$result")" != Accepted ]; then
+            xcrun notarytool log "$(jq -r .id "$result")" "${credentials[@]}" || true
+            echo "::error::Apple did not accept the app for notarization. See the log above."
+            exit 1
+          fi
           xcrun stapler staple "$app"
           xcrun stapler validate "$app"
 
