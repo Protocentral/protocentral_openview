@@ -234,7 +234,9 @@ jobs:
   macos:
     name: macOS universal
     needs: version
-    runs-on: macos-latest
+    # Intel rather than macos-latest: GitHub's Apple Silicon runners can be too
+    # short on capacity to start a job. The build is universal either way.
+    runs-on: macos-26-intel
     timeout-minutes: 90
     steps:
       - name: Checkout
