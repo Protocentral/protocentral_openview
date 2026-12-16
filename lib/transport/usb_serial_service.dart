@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_libserialport/flutter_libserialport.dart';
 
 import 'transport_service.dart';
@@ -135,6 +136,35 @@ class UsbSerialService extends TransportService {
     return targets;
   }
 
+  /// Fill in [cfg] for a board: 8N1, no flow control.
+  ///
+  /// Boards with native USB (Uno R4 Minima, HealthyPi 5) discard their output
+  /// until the host asserts DTR. macOS and Linux assert it when the port opens;
+  /// Windows keeps whatever the driver had, so it has to be set explicitly or
+  /// the port connects and no data arrives. RTS goes with it because ESP32
+  /// auto-reset circuits act on the two lines being different.
+  ///
+  /// Windows only: elsewhere it is redundant, and a driver that rejects the
+  /// request would fail the whole connect.
+  @visibleForTesting
+  static void configureLine(
+    SerialPortConfig cfg, {
+    required int baudRate,
+    required bool isWindows,
+  }) {
+    cfg
+      ..baudRate = baudRate
+      ..bits = 8
+      ..stopBits = 1
+      ..parity = SerialPortParity.none
+      ..setFlowControl(SerialPortFlowControl.none);
+    if (isWindows) {
+      cfg
+        ..dtr = SerialPortDtr.on
+        ..rts = SerialPortRts.on;
+    }
+  }
+
   @override
   Future<void> connect(TransportTarget target) async {
     // Tear down any leftover port/reader (or wait out an in-flight
@@ -155,12 +185,8 @@ class UsbSerialService extends TransportService {
       // Do NOT dispose `cfg` here: the `SerialPort.config` setter caches it
       // and `SerialPort.dispose()` frees it. Disposing it ourselves caused a
       // double `sp_free_config` (malloc abort) on the next disconnect.
-      final cfg = SerialPortConfig()
-        ..baudRate = _baudRate
-        ..bits = 8
-        ..stopBits = 1
-        ..parity = SerialPortParity.none
-        ..setFlowControl(SerialPortFlowControl.none);
+      final cfg = SerialPortConfig();
+      configureLine(cfg, baudRate: _baudRate, isWindows: Platform.isWindows);
       p.config = cfg;
       try {
         _serialNumber = p.serialNumber;
