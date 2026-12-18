@@ -73,8 +73,8 @@ Download the zip for your OS from the [Releases](https://github.com/Protocentral
 page, extract it, and run the app. Verify the download against `SHA256SUMS.txt`
 if you like.
 
-The macOS build is not notarized by Apple yet, so macOS blocks the first launch.
-Try to open it once, then go to **System Settings → Privacy & Security** and click
+macOS builds after 3.5.1 are notarized by Apple and open normally. Version 3.5.1 and
+earlier are not, so macOS blocks the first launch. Try to open the app once, then go to **System Settings → Privacy & Security** and click
 **Open Anyway**. Or clear the quarantine flag in Terminal:
 
 ```sh
